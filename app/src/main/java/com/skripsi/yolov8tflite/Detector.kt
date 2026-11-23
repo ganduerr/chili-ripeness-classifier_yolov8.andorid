@@ -2,6 +2,9 @@ package com.skripsi.yolov8tflite
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.SystemClock
 import com.skripsi.yolov8tflite.MetaData.extractNamesFromLabelFile
 import com.skripsi.yolov8tflite.MetaData.extractNamesFromMetadata
@@ -34,22 +37,37 @@ class Detector(
     private var numChannel = 0
     private var numElements = 0
 
+    // Buffer dipakai ulang di setiap frame (hindari alokasi besar per frame -> GC dan jank)
+    private var inputBitmap: Bitmap? = null
+    private var inputCanvas: Canvas? = null
+    private var inputRect = Rect()
+    private val resizePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var pixels = IntArray(0)
+    private var imageBuffer: ByteBuffer? = null
+    private var imageFloats: java.nio.FloatBuffer? = null
+    private var outputBuffer: ByteBuffer? = null
+    private var outputFloats: java.nio.FloatBuffer? = null
+    private var outputArray = FloatArray(0)
+
     private val imageProcessor = ImageProcessor.Builder()
         .add(NormalizeOp(INPUT_MEAN, INPUT_STANDARD_DEVIATION))
         .add(CastOp(INPUT_IMAGE_TYPE))
         .build()
 
-    init {
+    private fun buildOptions(useGpu: Boolean): Interpreter.Options {
         val compatList = CompatibilityList()
-
-        val options = Interpreter.Options().apply{
-            if(compatList.isDelegateSupportedOnThisDevice){
-                val delegateOptions = compatList.bestOptionsForThisDevice
-                this.addDelegate(GpuDelegate(delegateOptions))
+        return Interpreter.Options().apply {
+            if (useGpu && compatList.isDelegateSupportedOnThisDevice) {
+                addDelegate(GpuDelegate(compatList.bestOptionsForThisDevice))
             } else {
-                this.setNumThreads(4)
+                setNumThreads(4)
+                useXNNPACK = true
             }
         }
+    }
+
+    init {
+        val options = buildOptions(useGpu = true)
 
         val model = FileUtil.loadMappedFile(context, modelPath)
         interpreter = Interpreter(model, options)
@@ -82,18 +100,31 @@ class Detector(
             numChannel = outputShape[1]
             numElements = outputShape[2]
         }
+
+        if (tensorWidth > 0 && tensorHeight > 0 && numChannel > 0 && numElements > 0) {
+            inputBitmap = Bitmap.createBitmap(tensorWidth, tensorHeight, Bitmap.Config.ARGB_8888)
+            inputCanvas = Canvas(inputBitmap!!)
+            inputRect = Rect(0, 0, tensorWidth, tensorHeight)
+            pixels = IntArray(tensorWidth * tensorHeight)
+            imageBuffer = ByteBuffer.allocateDirect(3 * tensorWidth * tensorHeight * 4)
+                .order(ByteOrder.nativeOrder())
+            imageFloats = imageBuffer!!.asFloatBuffer()
+            outputBuffer = ByteBuffer.allocateDirect(numChannel * numElements * 4)
+                .order(ByteOrder.nativeOrder())
+            outputFloats = outputBuffer!!.asFloatBuffer()
+            outputArray = FloatArray(numChannel * numElements)
+        }
+
+        if (numChannel - 4 != labels.size) {
+            message("Jumlah kelas model (${numChannel - 4}) tidak sama dengan jumlah label (${labels.size})")
+        }
     }
 
     fun restart(isGpu: Boolean) {
         interpreter.close()
 
-        val options = Interpreter.Options().apply {
-            numThreads = 4
-            useXNNPACK = true
-        }
-
         val model = FileUtil.loadMappedFile(context, modelPath)
-        interpreter = Interpreter(model, options)
+        interpreter = Interpreter(model, buildOptions(isGpu))
     }
 
     fun close() {
@@ -108,47 +139,53 @@ class Detector(
             return
         }
 
+        val bmp = inputBitmap ?: return
+        val canvas = inputCanvas ?: return
+        val inBuf = imageBuffer ?: return
+        val inFloats = imageFloats ?: return
+        val outBuf = outputBuffer ?: return
+        val outFloats = outputFloats ?: return
+
         var inferenceTime = SystemClock.uptimeMillis()
 
+        // Resize (bilinear) ke 640x640 langsung ke bitmap yang dipakai ulang
+        canvas.drawBitmap(frame, null, inputRect, resizePaint)
+        bmp.getPixels(pixels, 0, tensorWidth, 0, 0, tensorWidth, tensorHeight)
 
-
-        val resizedBitmap = Bitmap.createScaledBitmap(frame, tensorWidth, tensorHeight, false)
-
-        val pixels = IntArray(tensorWidth * tensorHeight)
-        resizedBitmap.getPixels(pixels, 0, tensorWidth, 0, 0, tensorWidth, tensorHeight)
-
-        val imageBuffer = ByteBuffer.allocateDirect(1 * 3 * tensorWidth * tensorHeight * 4)
-        imageBuffer.order(ByteOrder.nativeOrder())
-
-// Urutan NCHW: semua R dulu, lalu semua G, lalu semua B
-        for (channel in 0 until 3) {
-            for (pixel in pixels) {
-                val value = when (channel) {
-                    0 -> ((pixel shr 16) and 0xFF) / 255f // R
-                    1 -> ((pixel shr 8) and 0xFF) / 255f  // G
-                    else -> (pixel and 0xFF) / 255f        // B
-                }
-                imageBuffer.putFloat(value)
-            }
+        // Urutan NCHW: plane R, lalu plane G, lalu plane B; RGB, dibagi 255
+        val plane = tensorWidth * tensorHeight
+        for (i in 0 until plane) {
+            val p = pixels[i]
+            inFloats.put(i, ((p shr 16) and 0xFF) / 255f)
+            inFloats.put(plane + i, ((p shr 8) and 0xFF) / 255f)
+            inFloats.put(2 * plane + i, (p and 0xFF) / 255f)
         }
-        imageBuffer.rewind()
 
-        println("numChannel: $numChannel")
-        println("numElements: $numElements")
+        inBuf.rewind()
+        outBuf.rewind()
+        interpreter.run(inBuf, outBuf)
+        outFloats.rewind()
+        outFloats.get(outputArray)
 
-        val output = TensorBuffer.createFixedSize(intArrayOf(1, numChannel, numElements), OUTPUT_IMAGE_TYPE)
-        interpreter.run(imageBuffer, output.buffer)
-
-        val bestBoxes = bestBox(output.floatArray)
+        val bestBoxes = bestBox(outputArray)
         inferenceTime = SystemClock.uptimeMillis() - inferenceTime
 
         if (bestBoxes == null) {
-            Log.d("YOLO_DEBUG", "Terdeteksi ${bestBoxes?.size ?: 0} box")
+            Log.d("YOLO_DEBUG", "Terdeteksi 0 box")
             detectorListener.onEmptyDetect()
             return
         }
-        Log.d("YOLO_DEBUG", "Terdeteksi ${bestBoxes.size} box")
-        detectorListener.onDetect(bestBoxes, inferenceTime)
+
+        // Analisis HSV pada frame yang sama dengan yang dideteksi YOLO.
+        // Kelas Cacat tidak diproses (hanya dihitung di jumlah dan komposisi persen).
+        val hsvStart = SystemClock.uptimeMillis()
+        val boxesWithRipeness = bestBoxes.map { box ->
+            if (box.clsName.equals(CLASS_CACAT, ignoreCase = true)) box
+            else box.copy(ripeness = calculateRipenessScore(frame, box))
+        }
+        Log.d("YOLO_DEBUG", "Terdeteksi ${boxesWithRipeness.size} box, " +
+                "inferensi ${inferenceTime} ms, HSV ${SystemClock.uptimeMillis() - hsvStart} ms")
+        detectorListener.onDetect(boxesWithRipeness, inferenceTime)
     }
 
     private fun bestBox(array: FloatArray) : List<BoundingBox>? {
@@ -180,19 +217,21 @@ class Detector(
                 val cy = array[c + numElements] // 1
                 val w = array[c + numElements * 2]
                 val h = array[c + numElements * 3]
-                val x1 = cx - (w/2F)
-                val y1 = cy - (h/2F)
-                val x2 = cx + (w/2F)
-                val y2 = cy + (h/2F)
-                if (x1 < 0F || x1 > 1F) continue
-                if (y1 < 0F || y1 > 1F) continue
-                if (x2 < 0F || x2 > 1F) continue
-                if (y2 < 0F || y2 > 1F) continue
+                // Potong (clamp) ke tepi frame, jangan dibuang: cabai di pinggir tetap terhitung
+                val x1 = (cx - w / 2F).coerceIn(0F, 1F)
+                val y1 = (cy - h / 2F).coerceIn(0F, 1F)
+                val x2 = (cx + w / 2F).coerceIn(0F, 1F)
+                val y2 = (cy + h / 2F).coerceIn(0F, 1F)
+                val bw = x2 - x1
+                val bh = y2 - y1
+                if (bw <= 0F || bh <= 0F) continue
+                if (bw * bh > MAX_BOX_AREA) continue
+                if (clsName.equals(CLASS_CACAT, ignoreCase = true) && maxConf < CONFIDENCE_CACAT) continue
 
                 boundingBoxes.add(
                     BoundingBox(
                         x1 = x1, y1 = y1, x2 = x2, y2 = y2,
-                        cx = cx, cy = cy, w = w, h = h,
+                        cx = (x1 + x2) / 2F, cy = (y1 + y2) / 2F, w = bw, h = bh,
                         cnf = maxConf, cls = maxIdx, clsName = clsName
                     )
                 )
@@ -249,7 +288,11 @@ class Detector(
         private const val INPUT_STANDARD_DEVIATION = 255f
         private val INPUT_IMAGE_TYPE = DataType.FLOAT32
         private val OUTPUT_IMAGE_TYPE = DataType.FLOAT32
-        private const val CONFIDENCE_THRESHOLD = 0.55F
+        // Sama dengan pengaturan evaluasi/parity check (conf 0.25); naikkan jika terlalu banyak false positive
+        private const val CONFIDENCE_THRESHOLD = 0.5F
         private const val IOU_THRESHOLD = 0.5F
+        private const val CLASS_CACAT = "Cacat"
+        private const val MAX_BOX_AREA = 0.5F      // maksimal 50% luas frame
+        private const val CONFIDENCE_CACAT = 0.6F  // Cacat harus lebih yakin
     }
 }

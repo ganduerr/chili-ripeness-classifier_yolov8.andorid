@@ -15,8 +15,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.YOLOv8TfLite"
         tools:targetApi="31">
+
+        <!-- Layar awal: Mode Foto -->
         <activity
-            android:name="com.skripsi.yolov8tflite.MainActivity"
+            android:name="com.skripsi.yolov8tflite.PhotoActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -24,6 +26,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Mode Live dibuka dari Mode Foto -->
+        <activity
+            android:name="com.skripsi.yolov8tflite.MainActivity"
+            android:exported="false" />
+        <activity
+            android:name="com.skripsi.yolov8tflite.HistoryActivity"
+            android:exported="false" />
+        <!-- Untuk hasil jepretan kamera di Mode Foto -->
+        <activity
+            android:name="com.skripsi.yolov8tflite.DetailActivity"
+            android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <uses-native-library
             android:name="libOpenCL.so"

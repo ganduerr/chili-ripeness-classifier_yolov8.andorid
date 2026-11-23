@@ -7,13 +7,37 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.MappedByteBuffer
+import org.json.JSONObject
 
 object MetaData {
 
     fun extractNamesFromMetadata(model: MappedByteBuffer): List<String> {
+        val extractor = try {
+            MetadataExtractor(model)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+
+        // Ultralytics 8.4.x: nama kelas ada di metadata.json ({"names": {"0": "...", ...}})
         try {
-            val metadataExtractor = MetadataExtractor(model)
-            val inputStream = metadataExtractor.getAssociatedFile("temp_meta.txt")
+            val text = extractor.getAssociatedFile("metadata.json")
+                ?.bufferedReader()?.use { it.readText() }
+            if (text != null) {
+                val names = JSONObject(text).optJSONObject("names")
+                if (names != null) {
+                    return names.keys().asSequence()
+                        .map { it.toInt() }
+                        .sorted()
+                        .map { names.getString(it.toString()) }
+                        .toList()
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // Ultralytics lama: temp_meta.txt
+        try {
+            val inputStream = extractor.getAssociatedFile("temp_meta.txt")
             val metadata = inputStream?.bufferedReader()?.use { it.readText() } ?: return emptyList()
 
             val regex = Regex("'names': \\{(.*?)\\}", RegexOption.DOT_MATCHES_ALL)
@@ -23,9 +47,7 @@ object MetaData {
 
             val regex2 = Regex("\"([^\"]*)\"|'([^']*)'")
             val match2 = regex2.findAll(namesContent)
-            val list = match2.map { it.groupValues[1].ifEmpty { it.groupValues[2] }}.toList()
-
-            return list
+            return match2.map { it.groupValues[1].ifEmpty { it.groupValues[2] }}.toList()
         } catch (_: Exception) {
             return emptyList()
         }

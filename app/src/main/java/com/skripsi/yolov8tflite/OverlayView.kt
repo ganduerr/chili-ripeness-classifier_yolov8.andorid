@@ -9,6 +9,7 @@ import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
 import skripsi.R
+import kotlin.math.max
 
 class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs) {
 
@@ -16,8 +17,10 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
     private var boxPaint = Paint()
     private var textBackgroundPaint = Paint()
     private var textPaint = Paint()
+    private var detailPaint = Paint()
 
     private var bounds = Rect()
+    private var detailBounds = Rect()
 
     init {
         initPaints()
@@ -26,6 +29,7 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
     fun clear() {
         results = listOf()
         textPaint.reset()
+        detailPaint.reset()
         textBackgroundPaint.reset()
         boxPaint.reset()
         invalidate()
@@ -40,6 +44,10 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
         textPaint.color = Color.WHITE
         textPaint.style = Paint.Style.FILL
         textPaint.textSize = 50f
+
+        detailPaint.color = Color.WHITE
+        detailPaint.style = Paint.Style.FILL
+        detailPaint.textSize = 34f
 
         boxPaint.color = ContextCompat.getColor(context!!, R.color.bounding_box_color)
         boxPaint.strokeWidth = 8F
@@ -60,31 +68,46 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
                 "Mentah" -> Color.parseColor("#20C073")           // Hijau mint
                 "Setengah Matang" -> Color.parseColor("#FFA500")  // Oranye
                 "Matang" -> Color.parseColor("#FF0000")           // Merah terang
+                "Cacat" -> Color.parseColor("#9C27B0")            // Ungu
                 else -> Color.WHITE
             }
             boxPaint.color = boxColor
             textBackgroundPaint.color = boxColor
 
             canvas.drawRect(left, top, right, bottom, boxPaint)
-            val drawableText = if (it.ripeness >= 0f) {
-                "${it.clsName} (${"%.0f".format(it.ripeness)}%)"
-            } else {
-                it.clsName
+
+            // Baris 1: label kelas dari YOLO
+            // Baris 2: skor kematangan 0-100 dari HSV (tidak ada untuk Cacat atau jika tanpa piksel valid)
+            val title = it.clsName
+            val detail = if (it.ripeness >= 0f) "Kematangan ${pct(it.ripeness)}" else null
+
+            textBackgroundPaint.getTextBounds(title, 0, title.length, bounds)
+            val titleH = bounds.height()
+            var boxW = bounds.width().toFloat()
+            var boxH = titleH.toFloat()
+            var detailH = 0
+            if (detail != null) {
+                detailPaint.getTextBounds(detail, 0, detail.length, detailBounds)
+                detailH = detailBounds.height()
+                boxW = max(boxW, detailBounds.width().toFloat())
+                boxH += DETAIL_GAP + detailH
             }
 
-            textBackgroundPaint.getTextBounds(drawableText, 0, drawableText.length, bounds)
-            val textWidth = bounds.width()
-            val textHeight = bounds.height()
             canvas.drawRect(
                 left,
                 top,
-                left + textWidth + BOUNDING_RECT_TEXT_PADDING,
-                top + textHeight + BOUNDING_RECT_TEXT_PADDING,
+                left + boxW + BOUNDING_RECT_TEXT_PADDING,
+                top + boxH + BOUNDING_RECT_TEXT_PADDING,
                 textBackgroundPaint
             )
-            canvas.drawText(drawableText, left, top + bounds.height(), textPaint)
+            canvas.drawText(title, left, top + titleH, textPaint)
+            if (detail != null) {
+                canvas.drawText(detail, left, top + titleH + DETAIL_GAP + detailH, detailPaint)
+            }
         }
     }
+
+    private fun pct(v: Float) = "%.0f%%".format(v)
 
     fun setResults(boundingBoxes: List<BoundingBox>) {
         results = boundingBoxes
@@ -93,5 +116,6 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
 
     companion object {
         private const val BOUNDING_RECT_TEXT_PADDING = 8
+        private const val DETAIL_GAP = 10
     }
 }

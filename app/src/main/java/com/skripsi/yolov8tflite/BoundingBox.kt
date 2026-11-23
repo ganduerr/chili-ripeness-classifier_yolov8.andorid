@@ -12,5 +12,5 @@ data class BoundingBox(
     val cnf: Float,
     val cls: Int,
     val clsName: String,
-    val ripeness: Float = -1f   // <-- tambahan baru, default -1 supaya kode lama tetap jalan
+    val ripeness: Float = -1f,  // persentase piksel pada rentang hue kelas hasil YOLO
 )
