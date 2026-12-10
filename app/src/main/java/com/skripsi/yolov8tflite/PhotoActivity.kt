@@ -1,5 +1,6 @@
 package com.skripsi.yolov8tflite
 
+import skripsi.R
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -23,6 +24,8 @@ import skripsi.databinding.ActivityPhotoBinding
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import android.os.SystemClock
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /**
  * Mode Foto (layar awal): analisis satu foto dari galeri atau kamera.
@@ -61,6 +64,9 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
+        val splashStart = SystemClock.uptimeMillis()
+        splash.setKeepOnScreenCondition { SystemClock.uptimeMillis() - splashStart < 800L }
         super.onCreate(savedInstanceState)
         binding = ActivityPhotoBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -79,6 +85,12 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
             if (granted) launchCamera() else requestCameraPermission.launch(Manifest.permission.CAMERA)
         }
         binding.btnSave.setOnClickListener { saveResult() }
+        binding.btnLabel.setOnCheckedChangeListener { button, isChecked ->
+            binding.overlay.showLabels = isChecked
+            button.setBackgroundColor(
+                ContextCompat.getColor(baseContext, if (isChecked) R.color.orange else R.color.gray)
+            )
+        }
         binding.btnHistory.setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
@@ -141,6 +153,7 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
         binding.summaryText.visibility = View.VISIBLE
         binding.summaryText.text = "Memproses..."
         binding.btnSave.visibility = View.GONE
+        binding.btnLabel.visibility = View.GONE
         lastBoxes = emptyList()
 
         executor.execute {
@@ -252,6 +265,7 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
         lastInferenceMs = inferenceTime
         runOnUiThread {
             binding.btnSave.visibility = View.VISIBLE
+            binding.btnLabel.visibility = View.VISIBLE
             binding.timeText.text = "${inferenceTime}ms"
             binding.overlay.setResults(boundingBoxes)
             binding.summaryText.text = summarize(boundingBoxes).toDisplayText()

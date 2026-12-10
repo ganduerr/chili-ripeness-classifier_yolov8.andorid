@@ -83,6 +83,11 @@ class HistoryActivity : AppCompatActivity() {
         binding.btnPdf.setOnClickListener { exportItems(currentItems, rangeLabel) }
 
         binding.btnCancel.setOnClickListener { exitSelection() }
+        binding.btnSelectAll.setOnClickListener {
+            // pilih semua hasil yang sedang tampil (mengikuti filter tanggal)
+            selectedIds.addAll(currentItems.map { it.deteksi.id })
+            updateSelectionUi()
+        }
         binding.btnDeleteSelected.setOnClickListener { confirmDeleteSelected() }
         binding.btnPdfSelected.setOnClickListener {
             val chosen = currentItems.filter { it.deteksi.id in selectedIds }
@@ -118,7 +123,8 @@ class HistoryActivity : AppCompatActivity() {
         adapter.setSelection(selectedIds.toSet())
         binding.headerBar.visibility = if (selecting) View.GONE else View.VISIBLE
         binding.selectionBar.visibility = if (selecting) View.VISIBLE else View.GONE
-        binding.tvSelected.text = "${selectedIds.size} dipilih"
+        binding.tvSelected.text = "${selectedIds.size} dari ${currentItems.size} dipilih"
+        binding.btnSelectAll.isEnabled = selectedIds.size < currentItems.size
         backCallback.isEnabled = selecting
     }
 

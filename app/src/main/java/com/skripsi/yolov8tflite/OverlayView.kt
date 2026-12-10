@@ -19,6 +19,13 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
     private var textPaint = Paint()
     private var detailPaint = Paint()
 
+    /** Label (nama kelas dan skor) tampil hanya jika true; bawaannya hanya kotak. */
+    var showLabels: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private var bounds = Rect()
     private var detailBounds = Rect()
 
@@ -57,7 +64,9 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
 
+        var nomor = 0   // nomor urut kotak (1, 2, 3, ...), sama dengan nomor di "Daftar cabai" pada detail dan PDF
         results.forEach {
+            nomor++
             val left = it.x1 * width
             val top = it.y1 * height
             val right = it.x2 * width
@@ -76,9 +85,11 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
 
             canvas.drawRect(left, top, right, bottom, boxPaint)
 
+            if (!showLabels) return@forEach
+
             // Baris 1: label kelas dari YOLO
             // Baris 2: skor kematangan 0-100 dari HSV (tidak ada untuk Cacat atau jika tanpa piksel valid)
-            val title = it.clsName
+            val title = "$nomor. ${it.clsName}"
             val detail = if (it.ripeness >= 0f) "Kematangan ${pct(it.ripeness)}" else null
 
             textBackgroundPaint.getTextBounds(title, 0, title.length, bounds)

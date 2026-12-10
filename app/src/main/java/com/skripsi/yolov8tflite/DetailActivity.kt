@@ -3,10 +3,13 @@ package com.skripsi.yolov8tflite
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.google.gson.Gson
+import skripsi.R
 import skripsi.databinding.ActivityDetailBinding
 import java.time.Instant
 import java.time.ZoneId
@@ -90,6 +93,20 @@ class DetailActivity : AppCompatActivity() {
 
         binding.tvTitle.text = "$waktu ($mode)"
         if (bitmap != null) binding.ivPhoto.setImageBitmap(bitmap)
+
+        // Foto disimpan polos; kotak digambar di atasnya dan labelnya bisa dinyalakan/dimatikan.
+        // Foto lama (sudah memuat kotak di dalam gambarnya) ditampilkan apa adanya.
+        if (AnnotatedImage.isLegacy(d.imagePath)) {
+            binding.btnLabel.visibility = View.GONE
+        } else {
+            binding.overlay.setResults(AnnotatedImage.boxesFromJson(d.boxesJson))
+            binding.btnLabel.setOnCheckedChangeListener { button, isChecked ->
+                binding.overlay.showLabels = isChecked
+                button.setBackgroundColor(
+                    ContextCompat.getColor(baseContext, if (isChecked) R.color.orange else R.color.gray)
+                )
+            }
+        }
 
         val skor = d.averageRipeness?.let { "${"%.0f".format(it)}%" } ?: "-"
         binding.tvSummary.text =

@@ -12,10 +12,10 @@ private fun isOranye(h: Int) = h in 8..23
 private fun isHijau(h: Int) = h in 24..36
 
 // Porsi bagian tengah kotak yang dipakai untuk menghitung skor (0.6 = 60% lebar dan 60% tinggi)
-private const val CENTER_RATIO = 0.5f
+private const val CENTER_RATIO = 0.9f
 
 private const val WEIGHT_HIJAU = 0.0f
-private const val WEIGHT_ORANYE = 0.5f
+private const val WEIGHT_ORANYE = 0.66f
 private const val WEIGHT_MERAH = 1.0f
 
 /**

@@ -152,7 +152,14 @@ object PdfExporter {
         val top = w.y
         var imageH = 40f
 
-        val bmp = decodeScaled(d.imagePath, 600)
+        val raw = decodeScaled(d.imagePath, 600)
+        // Foto di riwayat polos: gambar kotak dan label (teks diperbesar agar terbaca di PDF).
+        // Foto lama sudah memuat kotak, jadi dipakai apa adanya.
+        val bmp = if (raw != null && !AnnotatedImage.isLegacy(d.imagePath)) {
+            val annotated = AnnotatedImage.render(raw, AnnotatedImage.boxesFromJson(d.boxesJson), true, 1.8f)
+            raw.recycle()
+            annotated
+        } else raw
         if (bmp != null) {
             val scale = min(IMG_BOX / bmp.width, IMG_BOX / bmp.height)
             val dw = bmp.width * scale

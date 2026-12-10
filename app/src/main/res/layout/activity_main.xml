@@ -73,20 +73,34 @@
             android:textOff="Flash"
             android:textOn="Flash"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/btnCapture"
+            app:layout_constraintEnd_toStartOf="@id/isLabel"
             app:layout_constraintHorizontal_chainStyle="packed"
             app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ToggleButton
+            android:id="@+id/isLabel"
+            android:background="@color/gray"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textColor="@color/white"
+            android:textOff="Label"
+            android:textOn="Label"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/btnCapture"
+            app:layout_constraintStart_toEndOf="@id/isFlash"
             app:layout_constraintTop_toTopOf="parent" />
 
         <Button
             android:id="@+id/btnCapture"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
+            android:layout_marginStart="12dp"
             android:text="Jepret"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/isFlash"
+            app:layout_constraintStart_toEndOf="@id/isLabel"
             app:layout_constraintTop_toTopOf="parent" />
 
 

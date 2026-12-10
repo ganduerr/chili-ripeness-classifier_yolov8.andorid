@@ -78,7 +78,12 @@ class MainActivity : AppCompatActivity(), Detector.DetectorListener {
                     ContextCompat.getColor(baseContext, if (isChecked) R.color.orange else R.color.gray)
                 )
             }
-
+            isLabel.setOnCheckedChangeListener { buttonView, isChecked ->
+                overlay.showLabels = isChecked
+                buttonView.setBackgroundColor(
+                    ContextCompat.getColor(baseContext, if (isChecked) R.color.orange else R.color.gray)
+                )
+            }
             btnCapture.setOnClickListener { capturePhoto() }
         }
     }

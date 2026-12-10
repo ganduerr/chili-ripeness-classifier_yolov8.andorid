@@ -289,10 +289,10 @@ class Detector(
         private val INPUT_IMAGE_TYPE = DataType.FLOAT32
         private val OUTPUT_IMAGE_TYPE = DataType.FLOAT32
         // Sama dengan pengaturan evaluasi/parity check (conf 0.25); naikkan jika terlalu banyak false positive
-        private const val CONFIDENCE_THRESHOLD = 0.5F
-        private const val IOU_THRESHOLD = 0.5F
+        private const val CONFIDENCE_THRESHOLD = 0.4F
+        private const val IOU_THRESHOLD = 0.7F
         private const val CLASS_CACAT = "Cacat"
         private const val MAX_BOX_AREA = 0.5F      // maksimal 50% luas frame
-        private const val CONFIDENCE_CACAT = 0.6F  // Cacat harus lebih yakin
+        private const val CONFIDENCE_CACAT = 0.4F  // Cacat harus lebih yakin
     }
 }
