@@ -55,25 +55,38 @@ class Detector(
         .build()
 
     private fun buildOptions(useGpu: Boolean): Interpreter.Options {
-        val compatList = CompatibilityList()
         return Interpreter.Options().apply {
-            if (useGpu && compatList.isDelegateSupportedOnThisDevice) {
-                addDelegate(GpuDelegate(compatList.bestOptionsForThisDevice))
-            } else {
-                setNumThreads(4)
-                useXNNPACK = true
+            if (useGpu) {
+                val compatList = CompatibilityList()
+                if (compatList.isDelegateSupportedOnThisDevice) {
+                    addDelegate(GpuDelegate(compatList.bestOptionsForThisDevice))
+                    Log.d("YOLO_DEBUG", "Delegate: GPU (GpuDelegate)")
+                    return@apply
+                }
             }
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            setNumThreads(threads)
+            useXNNPACK = true
+            Log.d("YOLO_DEBUG", "Delegate: CPU + XNNPACK (threads=$threads)")
         }
     }
 
     init {
-        val options = buildOptions(useGpu = true)
+        // Model INT8 dynamic (w8a32) lebih optimal di CPU + XNNPACK daripada GPU delegate
+        val options = buildOptions(useGpu = false)
 
         val model = FileUtil.loadMappedFile(context, modelPath)
         interpreter = Interpreter(model, options)
 
-        val inputShape = interpreter.getInputTensor(0)?.shape()
-        val outputShape = interpreter.getOutputTensor(0)?.shape()
+        val inputTensor = interpreter.getInputTensor(0)
+        val outputTensor = interpreter.getOutputTensor(0)
+        val inputShape = inputTensor?.shape()
+        val outputShape = outputTensor?.shape()
+        Log.d(
+            "YOLO_DEBUG",
+            "Model: $modelPath | Input: ${inputTensor?.dataType()} ${inputShape?.contentToString()} | " +
+                "Output: ${outputTensor?.dataType()} ${outputShape?.contentToString()}"
+        )
 
         labels.addAll(extractNamesFromMetadata(model))
         if (labels.isEmpty()) {
@@ -146,7 +159,7 @@ class Detector(
         val outBuf = outputBuffer ?: return
         val outFloats = outputFloats ?: return
 
-        var inferenceTime = SystemClock.uptimeMillis()
+        val totalStart = SystemClock.uptimeMillis()
 
         // Resize (bilinear) ke 640x640 langsung ke bitmap yang dipakai ulang
         canvas.drawBitmap(frame, null, inputRect, resizePaint)
@@ -160,18 +173,26 @@ class Detector(
             inFloats.put(plane + i, ((p shr 8) and 0xFF) / 255f)
             inFloats.put(2 * plane + i, (p and 0xFF) / 255f)
         }
+        val preprocessMs = SystemClock.uptimeMillis() - totalStart
 
+        val inferStart = SystemClock.uptimeMillis()
         inBuf.rewind()
         outBuf.rewind()
         interpreter.run(inBuf, outBuf)
         outFloats.rewind()
         outFloats.get(outputArray)
+        val inferMs = SystemClock.uptimeMillis() - inferStart
 
+        val postStart = SystemClock.uptimeMillis()
         val bestBoxes = bestBox(outputArray)
-        inferenceTime = SystemClock.uptimeMillis() - inferenceTime
+        val postMs = SystemClock.uptimeMillis() - postStart
+        val inferenceTime = SystemClock.uptimeMillis() - totalStart
 
         if (bestBoxes == null) {
-            Log.d("YOLO_DEBUG", "Terdeteksi 0 box")
+            Log.d(
+                "YOLO_DEBUG",
+                "Terdeteksi 0 box | preprocess=${preprocessMs}ms, run=${inferMs}ms, post=${postMs}ms, total=${inferenceTime}ms"
+            )
             detectorListener.onEmptyDetect()
             return
         }
@@ -183,8 +204,10 @@ class Detector(
             if (box.clsName.equals(CLASS_CACAT, ignoreCase = true)) box
             else box.copy(ripeness = calculateRipenessScore(frame, box))
         }
-        Log.d("YOLO_DEBUG", "Terdeteksi ${boxesWithRipeness.size} box, " +
-                "inferensi ${inferenceTime} ms, HSV ${SystemClock.uptimeMillis() - hsvStart} ms")
+        Log.d(
+            "YOLO_DEBUG",
+            "Terdeteksi ${boxesWithRipeness.size} box | preprocess=${preprocessMs}ms, run=${inferMs}ms, post=${postMs}ms, total=${inferenceTime}ms, HSV=${SystemClock.uptimeMillis() - hsvStart}ms"
+        )
         detectorListener.onDetect(boxesWithRipeness, inferenceTime)
     }
 

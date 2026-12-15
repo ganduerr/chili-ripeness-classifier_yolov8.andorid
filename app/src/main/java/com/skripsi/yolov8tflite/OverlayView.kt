@@ -57,7 +57,8 @@ class OverlayView(context: Context?, attrs: AttributeSet?) : View(context, attrs
         detailPaint.textSize = 34f
 
         boxPaint.color = ContextCompat.getColor(context!!, R.color.bounding_box_color)
-        boxPaint.strokeWidth = 8F
+        boxPaint.strokeWidth = 1.5f * resources.displayMetrics.density
+        boxPaint.isAntiAlias = true
         boxPaint.style = Paint.Style.STROKE
     }
 

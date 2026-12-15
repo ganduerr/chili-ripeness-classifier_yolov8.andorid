@@ -15,7 +15,7 @@ private fun isHijau(h: Int) = h in 24..36
 private const val CENTER_RATIO = 0.9f
 
 private const val WEIGHT_HIJAU = 0.0f
-private const val WEIGHT_ORANYE = 0.66f
+private const val WEIGHT_ORANYE = 0.4f
 private const val WEIGHT_MERAH = 1.0f
 
 /**
