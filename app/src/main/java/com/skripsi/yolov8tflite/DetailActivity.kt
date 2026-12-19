@@ -1,16 +1,27 @@
 package com.skripsi.yolov8tflite
 
+import android.Manifest
+import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import skripsi.R
 import skripsi.databinding.ActivityDetailBinding
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -23,8 +34,19 @@ class DetailActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityDetailBinding
     private var deteksiId = -1L
+    private var currentItem: DeteksiLengkap? = null
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH.mm", Locale("id", "ID"))
+
+    private val requestStoragePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            currentItem?.let { saveToGallery(it) }
+        } else {
+            Toast.makeText(this, "Izin penyimpanan diperlukan untuk menyimpan ke galeri", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +60,8 @@ class DetailActivity : AppCompatActivity() {
         }
 
         deteksiId = id
+        binding.btnSaveGallery.isEnabled = false
+        binding.btnSaveGallery.setOnClickListener { onSaveGalleryClicked() }
         binding.btnDelete.setOnClickListener { confirmDelete() }
 
         executor.execute {
@@ -86,7 +110,107 @@ class DetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun onSaveGalleryClicked() {
+        val item = currentItem ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val granted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                requestStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return
+            }
+        }
+        saveToGallery(item)
+    }
+
+    private fun saveToGallery(item: DeteksiLengkap) {
+        val showLabels = binding.btnLabel.isChecked
+        binding.btnSaveGallery.isEnabled = false
+
+        executor.execute {
+            var raw: Bitmap? = null
+            var output: Bitmap? = null
+            try {
+                val path = item.deteksi.imagePath
+                raw = BitmapFactory.decodeFile(path)
+                    ?: throw IOException("Foto tidak ditemukan")
+
+                output = if (AnnotatedImage.isLegacy(path)) {
+                    raw
+                } else {
+                    val boxes = AnnotatedImage.boxesFromJson(item.deteksi.boxesJson)
+                    AnnotatedImage.render(raw, boxes, showLabels)
+                }
+
+                val filename = "cabai_${item.deteksi.createdAt}_${System.currentTimeMillis()}.jpg"
+                writeBitmapToGallery(output, filename)
+
+                runOnUiThread {
+                    binding.btnSaveGallery.isEnabled = true
+                    Toast.makeText(this, "Foto tersimpan ke galeri", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    binding.btnSaveGallery.isEnabled = true
+                    Toast.makeText(this, "Gagal menyimpan ke galeri: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                if (output != null && output !== raw) output.recycle()
+                raw?.recycle()
+            }
+        }
+    }
+
+    private fun writeBitmapToGallery(bitmap: Bitmap, filename: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/DeteksiCabai")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver = applicationContext.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Gagal membuat berkas di galeri")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                        throw IOException("Gagal menulis gambar")
+                    }
+                } ?: throw IOException("Gagal membuka aliran keluaran galeri")
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (e: Exception) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            val dir = File(picturesDir, "DeteksiCabai").apply { mkdirs() }
+            val file = File(dir, filename)
+            FileOutputStream(file).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                    throw IOException("Gagal menulis gambar")
+                }
+            }
+            MediaScannerConnection.scanFile(
+                applicationContext,
+                arrayOf(file.absolutePath),
+                arrayOf("image/jpeg"),
+                null
+            )
+        }
+    }
+
     private fun show(item: DeteksiLengkap, bitmap: Bitmap?) {
+        currentItem = item
+        binding.btnSaveGallery.isEnabled = bitmap != null
+        binding.zoomLayout.isZoomEnabled = bitmap != null
+        binding.zoomLayout.resetZoom()
+
         val d = item.deteksi
         val mode = if (d.mode == "LIVE") "Live" else "Foto"
         val waktu = dateFmt.format(Instant.ofEpochMilli(d.createdAt).atZone(ZoneId.systemDefault()))

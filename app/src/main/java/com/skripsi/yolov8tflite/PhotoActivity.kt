@@ -15,7 +15,6 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.skripsi.yolov8tflite.Constants.LABELS_PATH
@@ -70,6 +69,7 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
         super.onCreate(savedInstanceState)
         binding = ActivityPhotoBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.zoomLayout.isZoomEnabled = false
 
         if (savedInstanceState == null) handleIntent(intent)
 
@@ -206,12 +206,9 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
 
     private fun showPhoto(bitmap: Bitmap) {
         binding.photoView.setImageBitmap(bitmap)
-        val ratio = "${bitmap.width}:${bitmap.height}"
-        listOf(binding.photoView, binding.overlay).forEach { v ->
-            val lp = v.layoutParams as ConstraintLayout.LayoutParams
-            lp.dimensionRatio = ratio
-            v.layoutParams = lp
-        }
+        binding.zoomLayout.isZoomEnabled = true
+        binding.zoomLayout.setContentAspectRatio(bitmap.width, bitmap.height)
+        binding.zoomLayout.resetZoom()
         binding.overlay.clear()
     }
 

@@ -7,27 +7,35 @@
     android:layout_height="match_parent"
     android:background="@color/black">
 
-    <!-- Foto dan overlay memakai constraint yang sama; rasio keduanya diatur dari kode sesuai foto -->
-    <ImageView
-        android:id="@+id/photoView"
+    <!-- Foto dan overlay berada dalam ZoomableLayout agar ikut di-zoom dan di-geser bersamaan -->
+    <com.skripsi.yolov8tflite.ZoomableLayout
+        android:id="@+id/zoomLayout"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:contentDescription="Foto cabai"
-        android:scaleType="fitXY"
         app:layout_constraintBottom_toTopOf="@id/buttonBar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
 
-    <com.skripsi.yolov8tflite.OverlayView
-        android:id="@+id/overlay"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:translationZ="5dp"
-        app:layout_constraintBottom_toTopOf="@id/buttonBar"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        <FrameLayout
+            android:id="@+id/photoContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center">
+
+            <ImageView
+                android:id="@+id/photoView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Foto cabai"
+                android:scaleType="fitXY" />
+
+            <com.skripsi.yolov8tflite.OverlayView
+                android:id="@+id/overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+    </com.skripsi.yolov8tflite.ZoomableLayout>
 
     <TextView
         android:id="@+id/placeholder"

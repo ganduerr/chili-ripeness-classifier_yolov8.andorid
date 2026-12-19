@@ -20,35 +20,57 @@
             android:textStyle="bold"
             tools:text="21 Nov 2026, 14.05 (Foto)" />
 
-        <FrameLayout
+        <com.skripsi.yolov8tflite.ZoomableLayout
+            android:id="@+id/zoomLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@color/black">
 
-            <ImageView
-                android:id="@+id/ivPhoto"
+            <FrameLayout
+                android:id="@+id/photoContainer"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:contentDescription="Foto hasil deteksi"
-                android:scaleType="fitCenter" />
+                android:layout_height="wrap_content">
 
-            <com.skripsi.yolov8tflite.OverlayView
-                android:id="@+id/overlay"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-        </FrameLayout>
+                <ImageView
+                    android:id="@+id/ivPhoto"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Foto hasil deteksi"
+                    android:scaleType="fitCenter" />
 
-        <ToggleButton
-            android:id="@+id/btnLabel"
-            android:layout_width="wrap_content"
+                <com.skripsi.yolov8tflite.OverlayView
+                    android:id="@+id/overlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+        </com.skripsi.yolov8tflite.ZoomableLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@color/gray"
-            android:textColor="@color/white"
-            android:textOff="Label"
-            android:textOn="Label" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ToggleButton
+                android:id="@+id/btnLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@color/gray"
+                android:textColor="@color/white"
+                android:textOff="Label"
+                android:textOn="Label" />
+
+            <Button
+                android:id="@+id/btnSaveGallery"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Simpan ke Galeri" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvSummary"

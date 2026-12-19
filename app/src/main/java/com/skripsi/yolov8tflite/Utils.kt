@@ -8,14 +8,14 @@ private const val SAT_MIN = 77      // S >= 77 (skala 0-255)
 private const val VAL_MIN = 51      // V >= 51 (skala 0-255)
 
 private fun isMerah(h: Int) = h in 0..7 || h in 177..179
-private fun isOranye(h: Int) = h in 8..23
-private fun isHijau(h: Int) = h in 24..36
+private fun isOranye(h: Int) = h in 9..23
+private fun isHijau(h: Int) = h in 25..36
 
 // Porsi bagian tengah kotak yang dipakai untuk menghitung skor (0.6 = 60% lebar dan 60% tinggi)
 private const val CENTER_RATIO = 0.9f
 
 private const val WEIGHT_HIJAU = 0.0f
-private const val WEIGHT_ORANYE = 0.4f
+private const val WEIGHT_ORANYE = 0.5f
 private const val WEIGHT_MERAH = 1.0f
 
 /**
