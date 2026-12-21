@@ -4,9 +4,15 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Matrix
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -22,7 +28,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.skripsi.yolov8tflite.Constants.LABELS_PATH
-import com.skripsi.yolov8tflite.Constants.MODEL_PATH
 import skripsi.R
 import skripsi.databinding.ActivityMainBinding
 import java.io.File
@@ -41,6 +46,9 @@ class MainActivity : AppCompatActivity(), Detector.DetectorListener {
     private var cameraProvider: ProcessCameraProvider? = null
     private var detector: Detector? = null
 
+    private var availableModels: List<String> = emptyList()
+    private var currentModel: String = ""
+
     private lateinit var cameraExecutor: ExecutorService
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,9 +58,17 @@ class MainActivity : AppCompatActivity(), Detector.DetectorListener {
 
         cameraExecutor = Executors.newSingleThreadExecutor()
 
+        setupModelSpinner()
+
+        val initialModel = currentModel
         cameraExecutor.execute {
-            detector = Detector(baseContext, MODEL_PATH, LABELS_PATH, this) {
-                toast(it)
+            try {
+                detector = Detector(baseContext, initialModel, LABELS_PATH, this) {
+                    toast(it)
+                }
+            } catch (e: Exception) {
+                detector = null
+                toast("Gagal memuat $initialModel: ${e.message}")
             }
         }
 
@@ -63,6 +79,56 @@ class MainActivity : AppCompatActivity(), Detector.DetectorListener {
         }
 
         bindListeners()
+    }
+
+    private fun setupModelSpinner() {
+        availableModels = Constants.listAvailableModels(this)
+        currentModel = Constants.getSelectedModel(this)
+
+        val adapter = object : ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            availableModels
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.textSize = 12f
+                return view
+            }
+        }
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        binding.spinnerModel.adapter = adapter
+
+        val initialIndex = availableModels.indexOf(currentModel).coerceAtLeast(0)
+        binding.spinnerModel.setSelection(initialIndex, false)
+
+        binding.spinnerModel.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = availableModels.getOrNull(position) ?: return
+                if (selected == currentModel) return
+                currentModel = selected
+                Constants.setSelectedModel(this@MainActivity, selected)
+                switchModel(selected)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun switchModel(modelName: String) {
+        binding.summaryText.text = "Memuat $modelName..."
+        binding.overlay.clear()
+        cameraExecutor.execute {
+            try {
+                detector?.close()
+                detector = Detector(baseContext, modelName, LABELS_PATH, this) { toast(it) }
+                toast("Model aktif: $modelName")
+            } catch (e: Exception) {
+                detector = null
+                toast("Gagal memuat $modelName: ${e.message}")
+            }
+        }
     }
 
     private fun bindListeners() {

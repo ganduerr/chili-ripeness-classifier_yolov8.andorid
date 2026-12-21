@@ -6,25 +6,29 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.skripsi.yolov8tflite.Constants.LABELS_PATH
-import com.skripsi.yolov8tflite.Constants.MODEL_PATH
 import skripsi.databinding.ActivityPhotoBinding
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import android.os.SystemClock
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /**
  * Mode Foto (layar awal): analisis satu foto dari galeri atau kamera.
@@ -37,6 +41,9 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
     private var detector: Detector? = null
     private var cameraUri: Uri? = null
     private var pendingUri: Uri? = null   // foto kiriman dari Mode Live (Jepret)
+
+    private var availableModels: List<String> = emptyList()
+    private var currentModel: String = ""
 
     // Hasil analisis terakhir, dipakai tombol Simpan
     @Volatile private var currentBitmap: Bitmap? = null
@@ -71,6 +78,8 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
         setContentView(binding.root)
         binding.zoomLayout.isZoomEnabled = false
 
+        setupModelSpinner()
+
         if (savedInstanceState == null) handleIntent(intent)
 
         binding.btnGallery.setOnClickListener {
@@ -99,16 +108,89 @@ class PhotoActivity : AppCompatActivity(), Detector.DetectorListener {
         }
     }
 
-    // Model dimuat saat layar tampil dan dilepas saat layar tertutup (mis. saat Mode Live dibuka),
-    // supaya dua model tidak berebut GPU.
-    override fun onStart() {
-        super.onStart()
+    private fun setupModelSpinner() {
+        availableModels = Constants.listAvailableModels(this)
+        currentModel = Constants.getSelectedModel(this)
+
+        val adapter = object : ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            availableModels
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.textSize = 12f
+                return view
+            }
+        }
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        binding.spinnerModel.adapter = adapter
+
+        val initialIndex = availableModels.indexOf(currentModel).coerceAtLeast(0)
+        binding.spinnerModel.setSelection(initialIndex, false)
+
+        binding.spinnerModel.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = availableModels.getOrNull(position) ?: return
+                if (selected == currentModel) return
+                currentModel = selected
+                Constants.setSelectedModel(this@PhotoActivity, selected)
+                switchModel(selected)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun switchModel(modelName: String) {
+        val bmp = currentBitmap
+        if (bmp != null) {
+            binding.summaryText.visibility = View.VISIBLE
+            binding.summaryText.text = "Memuat $modelName..."
+            binding.btnSave.visibility = View.GONE
+            binding.overlay.clear()
+        }
+
         executor.execute {
-            if (detector == null) {
-                detector = Detector(baseContext, MODEL_PATH, LABELS_PATH, this) { toast(it) }
+            try {
+                detector?.close()
+                detector = Detector(baseContext, modelName, LABELS_PATH, this) { toast(it) }
+                if (bmp != null) {
+                    // Otomatis deteksi ulang foto yang sedang tampil dengan model baru
+                    detector?.detect(bmp)
+                } else {
+                    toast("Model aktif: $modelName")
+                }
+            } catch (e: Exception) {
+                detector = null
+                toast("Gagal memuat $modelName: ${e.message}")
             }
         }
     }
+
+    // Model dimuat saat layar tampil dan dilepas saat layar tertutup (mis. saat Mode Live dibuka),
+    // supaya dua model tidak berebut memori/akselerator.
+    override fun onStart() {
+        super.onStart()
+        val selectedModel = Constants.getSelectedModel(this)
+        if (selectedModel != currentModel) {
+            currentModel = selectedModel
+            val idx = availableModels.indexOf(selectedModel)
+            if (idx >= 0) binding.spinnerModel.setSelection(idx, false)
+        }
+        executor.execute {
+            if (detector == null) {
+                try {
+                    detector = Detector(baseContext, selectedModel, LABELS_PATH, this) { toast(it) }
+                } catch (e: Exception) {
+                    detector = null
+                    toast("Gagal memuat $selectedModel: ${e.message}")
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         pendingUri?.let {
