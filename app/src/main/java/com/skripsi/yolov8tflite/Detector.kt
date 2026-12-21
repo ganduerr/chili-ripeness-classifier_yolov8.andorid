@@ -69,14 +69,14 @@ class Detector(
                 val compatList = CompatibilityList()
                 if (compatList.isDelegateSupportedOnThisDevice) {
                     addDelegate(GpuDelegate(compatList.bestOptionsForThisDevice))
-                    Log.e("YOLO_DEBUG", "Delegate: GPU (GpuDelegate)")
+                    Log.d("YOLO_DEBUG", "Delegate: GPU (GpuDelegate)")
                     return@apply
                 }
             }
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             setNumThreads(threads)
             useXNNPACK = true
-            Log.e("YOLO_DEBUG", "Delegate: CPU + XNNPACK (threads=$threads)")
+            Log.d("YOLO_DEBUG", "Delegate: CPU + XNNPACK (threads=$threads)")
         }
     }
 
@@ -99,7 +99,7 @@ class Detector(
         val inQuant = inputTensor.quantizationParams()
         val outQuant = outputTensor.quantizationParams()
 
-        Log.e(
+        Log.d(
             "YOLO_DEBUG",
             "Model: $modelPath | Input: $inputDataType ${inputShape.contentToString()} " +
                     "(scale=${inQuant.scale}, zp=${inQuant.zeroPoint}) | " +
@@ -153,7 +153,7 @@ class Detector(
                 labels.addAll(extractNamesFromLabelFile(context, labelPath))
             }
         }
-        Log.e("YOLO_DEBUG", "Labels loaded: $labels")
+        Log.d("YOLO_DEBUG", "Labels loaded: $labels")
 
         // Deteksi otomatis layout NCHW [1, 3, H, W] vs NHWC [1, H, W, 3]
         if (inputShape.size == 4) {
@@ -179,7 +179,7 @@ class Detector(
             }
         }
 
-        Log.e(
+        Log.d(
             "YOLO_DEBUG",
             "Layout: ${if (isInputNchw) "NCHW" else "NHWC"} (${tensorWidth}x${tensorHeight}), " +
                     "OutputTransposed=$isOutputTransposed, channels=$numChannel, elements=$numElements"
@@ -350,7 +350,7 @@ class Detector(
         val inferenceTime = SystemClock.uptimeMillis() - totalStart
 
         if (bestBoxes == null) {
-            Log.e(
+            Log.d(
                 "YOLO_DEBUG",
                 "Terdeteksi 0 box | preprocess=${preprocessMs}ms, run=${inferMs}ms, post=${postMs}ms, total=${inferenceTime}ms"
             )
@@ -358,14 +358,16 @@ class Detector(
             return
         }
 
-        // Analisis HSV pada frame yang sama dengan yang dideteksi YOLO.
+        // Analisis HSV pada frame yang sama (Gray World + CLAHE dihitung 1x per frame agar cepat).
         // Kelas Cacat tidak diproses (hanya dihitung di jumlah dan komposisi persen).
         val hsvStart = SystemClock.uptimeMillis()
+        val hasNonCacat = bestBoxes.any { !it.clsName.equals(CLASS_CACAT, ignoreCase = true) }
+        val hsvFrame = if (hasNonCacat) preprocessForHsv(frame) else null
         val boxesWithRipeness = bestBoxes.map { box ->
-            if (box.clsName.equals(CLASS_CACAT, ignoreCase = true)) box
-            else box.copy(ripeness = calculateRipenessScore(frame, box))
+            if (box.clsName.equals(CLASS_CACAT, ignoreCase = true) || hsvFrame == null) box
+            else box.copy(ripeness = calculateRipenessScore(hsvFrame, box))
         }
-        Log.e(
+        Log.d(
             "YOLO_DEBUG",
             "Terdeteksi ${boxesWithRipeness.size} box | preprocess=${preprocessMs}ms, run=${inferMs}ms, post=${postMs}ms, total=${inferenceTime}ms, HSV=${SystemClock.uptimeMillis() - hsvStart}ms"
         )
@@ -454,7 +456,7 @@ class Detector(
         }
 
         if (boundingBoxes.isEmpty()) {
-            Log.e("YOLO_DEBUG", "Confidence tertinggi ditemukan: $globalMaxConf")
+            Log.d("YOLO_DEBUG", "Confidence tertinggi ditemukan: $globalMaxConf")
             return null
         }
         return applyNMS(boundingBoxes)
